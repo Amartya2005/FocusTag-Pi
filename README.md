@@ -57,5 +57,5 @@ python tools/sim_reader.py --server https://127.0.0.1:8443 --ca backend/data/tls
 - Phases 1–4 software side: implemented and tested against simulators.
 - Hardware gates still open: G-01 (NFC module identity), G-03/G-05 (phone
   model certification), plus the ESP32 firmware.
-- Android app: non-UI code type-checks against Android API 34; Compose UI not yet compiled (see `android/README.md`).
+- Android app: builds with `./gradlew assembleDebug` (SDK 35); not yet run on a physical phone (see `android/README.md`).
 - Dashboard: all PRD §12 pages; smoke-tested end to end against the hub with the simulators (see `dashboard/README.md`).

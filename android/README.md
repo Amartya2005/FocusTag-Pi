@@ -63,21 +63,31 @@ listed package is not installed / not launchable, or notification access is off.
 
 ## Build
 
-Requirements: Android Studio (Ladybug or newer) / JDK 17, Android SDK 35.
+Requirements: JDK 17 or newer (21 tested), Android SDK platform 35 and
+build-tools 35.0.0 (Android Studio Ladybug or newer installs these for you).
 
-1. Generate the site certificates on the Pi (once per site):
+1. Generate the site certificates (once per site). Re-running the script reuses
+   an existing `ca.pem`/`ca.key`, so you can re-issue the Pi's server
+   certificate for a new IP without rebuilding the app:
    `python tools/gen_site_ca.py --out backend/data/tls --ip <PI_IP> --dns focustag-edge.local`
 2. Copy the **public** CA cert into the app:
-   `cp backend/data/tls/ca.pem android/app/src/main/res/raw/focustag_ca.pem`
+   `mkdir -p android/app/src/main/res/raw && cp backend/data/tls/ca.pem android/app/src/main/res/raw/focustag_ca.pem`
    The build fails without it on purpose. The app only trusts this CA and
-   never uses plain HTTP (PRD §4.4).
-3. `cd android && ./gradlew assembleDebug` (or open the folder in Android Studio).
+   never uses plain HTTP (PRD §4.4). The file is git-ignored because it is
+   per-site.
+3. Point Gradle at the SDK (`android/local.properties`, git-ignored):
+   `sdk.dir=/path/to/android-sdk`, or set `ANDROID_HOME`.
+4. `cd android && ./gradlew assembleDebug` (or open the folder in Android Studio).
+   The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-> **Build status.** All non-Compose Kotlin (domain, data, services, receivers,
-> activation layer) type-checks against the Android API 34 framework, and the
-> classroom app's `UninstallGuardTest` passes. The Compose UI files have not
-> been compiled (Google Maven was unreachable where this was written). Expect
-> at most small fixes on the first Android Studio build.
+Keep `ca.key` private and backed up. Every APK you ship trusts that CA: if the
+key is lost, a new CA means rebuilding and reinstalling the app on every phone.
+
+> **Build status.** The whole app, including the Compose UI, compiles and
+> `assembleDebug` produces a signed debug APK (compileSdk/targetSdk 35,
+> minSdk 26) with 3 deprecation warnings and no errors. The classroom app's
+> `UninstallGuardTest` passes. It has not yet been run on a physical phone or
+> emulator. A release build needs your own signing key (`*.jks` is git-ignored).
 
 School-owned phone (no accounts on the device):
 
