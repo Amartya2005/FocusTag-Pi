@@ -64,7 +64,7 @@ LIST_SNAPSHOTS: dict[str, tuple[str, str]] = {
     "/backups": ("/backups", Role.SUPER_ADMIN),
 }
 
-_ID = r"[^/]+"
+_ID = r"(?!\.\.?(?:/|$))[^/]+"  # one path segment, never "." or ".."
 # Writes the hosted dashboard may queue. Everything else is local-only:
 # registering a reader or rotating its secret (the response carries the
 # reader's secret), hub user accounts, sign-in, and the audit CSV export.

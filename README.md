@@ -1,5 +1,7 @@
 # FocusTag
 
+[![CI](https://github.com/Amartya2005/FocusTag-Pi/actions/workflows/ci.yml/badge.svg)](https://github.com/Amartya2005/FocusTag-Pi/actions/workflows/ci.yml)
+
 Local-first campus focus management. Each zone has an NFC reader (ESP32). The
 Raspberry Pi hub decides the student's zone and the zone's app policy, and the
 student's phone applies it. Source of truth: *FocusTag PRD v1.1*, plus
@@ -79,6 +81,21 @@ python tools/sim_device.py --server https://127.0.0.1:8443 --ca backend/data/tls
 python tools/sim_reader.py --server https://127.0.0.1:8443 --ca backend/data/tls/ca.pem \
     --reader reader-classroom-01 --secret <SECRET> tap 04A1B2C3D4E501
 ```
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push to `main`, on pull requests, and on demand
+(Actions > CI > Run workflow):
+
+| Job | What it checks |
+|---|---|
+| Hub backend | `pytest` (zone engine, enforcement, cloud sync) on Python 3.11 |
+| Dashboard | typecheck + build in hub mode and cloud mode; the hub build must not bundle the Supabase client |
+| Android app | unit tests + debug APK, with a throwaway CA (the real site CA never leaves the Pi) |
+| Supabase | applies `supabase/migrations` to a local Supabase database and runs `supabase/tests/rls_check.sql` |
+
+Artifacts: the hub's `dashboard/dist`, the Android test report, and a CI debug APK. That APK
+carries the throwaway CA, so it can't connect to a real hub; build phones' APKs with your site CA.
 
 ## API surface
 

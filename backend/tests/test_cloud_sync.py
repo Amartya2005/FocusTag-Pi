@@ -326,6 +326,8 @@ def test_allowlist():
     assert write_allowed("DELETE", "/policies/p1/draft")
     assert not write_allowed("POST", "/auth/login")
     assert not write_allowed("POST", "/students/abc/checkout/../../users")
+    assert not write_allowed("POST", "/students/../checkout")
+    assert not write_allowed("PATCH", "/zones/..")
     assert not write_allowed("GET", "/overview")
 
 
