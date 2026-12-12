@@ -175,3 +175,5 @@ pre.json { background: #f6f1e8; border-radius: 10px; padding: 8px; font-size: 12
   .side .spacer, .side .who { display: none; }
   main { padding: 16px; }
 }
+.login .brand { color: var(--ink); padding: 0 0 8px; }
+.login .brand small { color: var(--teal); }
