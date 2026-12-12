@@ -70,3 +70,24 @@ This build was checked with headless Chromium against a seeded hub and
 - creating and publishing a policy;
 - full enrollment: new student, card from a tap, QR, simulated phone pairing, verify, then a tap showing enforcement Applied;
 - sign out.
+
+## Hosted copy on Vercel
+
+A copy is deployed at `https://admin.focustriggerautomation.com`. `vercel.json` builds
+it with Vite and sends every non-`/api` path to `index.html`. With no hub behind it,
+the site shows a "No hub connected" screen.
+
+To connect a hub later, the Pi has to be reachable from the internet over HTTPS with a
+publicly trusted certificate, for example through a Cloudflare Tunnel. Vercel will not
+trust the site's private CA. Then add this rewrite **above** the SPA rule in
+`vercel.json` and redeploy:
+
+```json
+{ "source": "/api/:path*", "destination": "https://<public-hub-host>/api/:path*" }
+```
+
+The browser keeps talking to one origin, so the session cookie and CSRF header work
+unchanged. Vercel rewrites do not carry WebSockets, so the hosted copy shows
+"Polling" and refreshes every 5 s instead of updating live. This opens the admin API
+to the internet, so use strong admin passwords. The campus-only setup in PRD §15
+remains the hub serving the dashboard itself.

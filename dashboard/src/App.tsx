@@ -73,8 +73,19 @@ export function App() {
     return (
       <div className="login-wrap">
         <div className="card login">
-          <h2>Hub unreachable</h2>
-          <p className="dim">{String((me.error as Error).message)}</p>
+          <div className="brand">
+            FocusTag
+            <small>Campus hub admin</small>
+          </div>
+          <h2>No hub connected</h2>
+          <p>
+            This dashboard could not reach a FocusTag hub at <span className="mono">{location.host}</span>. The
+            hub (the campus Raspberry Pi) answers the dashboard's <span className="mono">/api</span> requests; until
+            one is connected there is nothing to sign in to.
+          </p>
+          <p className="small dim">
+            {me.error instanceof ApiError ? `${me.error.status} ${me.error.code}: ${me.error.message}` : String((me.error as Error).message)}
+          </p>
           <button onClick={() => me.refetch()}>Retry</button>
         </div>
       </div>
