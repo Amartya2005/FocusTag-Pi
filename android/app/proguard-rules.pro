@@ -1,8 +1,8 @@
 # kotlinx.serialization
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**
--keepclassmembers class com.focustag.dpc.data.** { *** Companion; kotlinx.serialization.KSerializer serializer(...); }
--keep,includedescriptorclasses class com.focustag.dpc.data.**$$serializer { *; }
+-keepclassmembers class com.focustag.app.data.model.** { *** Companion; kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class com.focustag.app.data.model.**$$serializer { *; }
 # OkHttp
 -dontwarn okhttp3.internal.platform.**
 -dontwarn org.conscrypt.**

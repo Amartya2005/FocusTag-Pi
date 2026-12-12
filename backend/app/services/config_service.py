@@ -26,7 +26,7 @@ DEFAULTS: dict[str, Any] = {
     "server_epoch": 1,
     # Packages that may never be put in a zone policy (PRD 7.3, 11.3, AT-16).
     "protected_packages": [
-        "com.focustag.dpc",
+        "com.focustag.app",
         "android",
         "com.android.systemui",
         "com.android.settings",

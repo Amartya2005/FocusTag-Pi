@@ -1,12 +1,65 @@
 # FocusTag student app (Android, Kotlin + Jetpack Compose)
 
-Applies the zone app policy sent by the FocusTag hub (Raspberry Pi).
+Same enforcement as the classroom app ([Amartya2005/FocusTag](https://github.com/Amartya2005/FocusTag)).
+Only the **activation** is different:
 
-- **Primary mode: Accessibility** (student-owned phones, see `docs/adr/ADR-009`).
-  When a restricted app opens, the student is sent home and shown a calm
-  "paused in <room>" screen.
-- **Optional mode: Device Owner** (institution-managed phones, PRD §11). The
-  app uses `DevicePolicyManager.setPackagesSuspended()`.
+| | Classroom app | This app (FocusTag-Pi) |
+|---|---|---|
+| Starts a session | Student taps an NFC tag / scans a QR on the phone → Supabase `tap_focus` | Student taps their card on a **zone reader** (ESP32) → the **Pi hub** resolves CHECK_IN / TRANSFER / CHECK_OUT and pushes a signed `APPLY_POLICY` |
+| Ends a session | Same tag / QR again | Same reader again (Pi sends `zone_id = null`) |
+| Block list source | Class block list from Supabase | Zone policy (`desired_blocked_packages`) from the Pi |
+| Identity | Supabase sign-in | One-time pairing code / QR from the dashboard |
+
+Everything below the activation layer is the classroom app's code, carried over
+file-for-file where possible:
+
+| Piece | File | Origin |
+|---|---|---|
+| Strategy interface, Accessibility strategy, no-op strategy | `domain/EnforcementStrategy.kt`, `AccessibilityEnforcementStrategy.kt`, `NoOpEnforcementStrategy.kt` | verbatim |
+| Policy engine (CORE / RESTRICTED / ALLOWABLE → PROTECTED / BLOCK / ALLOW) | `domain/PolicyEngine.kt` | verbatim |
+| Uninstall guard (installers, file managers, Settings app-info, launcher "uninstall", Accessibility settings) | `domain/UninstallGuard.kt` | verbatim |
+| Notification reply guard + listener | `domain/NotificationReplyGuard.kt`, `data/service/FocusNotificationGuardService.kt` | verbatim |
+| Session lock across reboot (device-protected storage) | `domain/SessionLockStore.kt` | verbatim |
+| School-owned (Device Owner) baseline | `domain/SchoolOwnedPolicy.kt`, `UninstallBlockController.kt` | verbatim |
+| Accessibility service (HOME/BACK, overlay banner, "Back to class" screen + notification) | `data/service/FocusTagAccessibilityService.kt`, `CaughtBannerActivity.kt` | verbatim + hosts the Pi channel; interceptions logged locally instead of Supabase |
+| Foreground watchdog while armed | `data/service/FocusWatchdogService.kt` | verbatim + keeps the Pi channel open; FGS start wrapped so a background refusal can't crash |
+| Snapshot / ledger / status persistence | `data/repository/EnforcementRepository.kt`, `data/model/EnforcementModels.kt` | verbatim |
+| Coordinator + hub | `domain/EnforcementCoordinator.kt`, `EnforcementCoordinatorHub.kt` | Supabase history removed; `classBlocked` → zone policy |
+| App classification | `data/repository/AppInventoryRepository.kt` | verbatim **+ dialer, home screen and emergency are SYSTEM_REQUIRED (never blocked)** |
+| Boot / direct-boot re-arm, FLAG_SECURE, ACS + notification gates, theme | `data/receiver/FocusBootReceiver.kt`, `FocusTagApp.kt`, `ui/acs/AcsRequiredGate.kt`, `ui/theme/*`, `ui/components/ClassroomChrome.kt` | verbatim + Pi wiring |
+
+### What a session blocks (same as the classroom app)
+
+While the phone is checked in to a zone:
+
+- every launcher app that is not a *productivity* app, plus the always-restricted
+  list (Settings, Play Store, browsers, Instagram, TikTok, YouTube, X, Snapchat, Facebook)
+- productivity apps that the **zone policy** lists
+- package installers and file managers (uninstall guard)
+- messaging apps (WhatsApp, Telegram, Signal, Messages, …), and their
+  notifications are cleared
+- Settings / launcher / System UI screens that would uninstall FocusTag, force
+  stop it, or switch its Accessibility service off
+
+Never blocked: FocusTag itself, the home screen, the phone dialer and emergency info.
+
+### Activation layer (the only new code)
+
+| PRD | Where |
+|---|---|
+| 7.4 verify signature + sequence, then start/stop the session, persist, ACK | `domain/HubCommandProcessor.kt` |
+| Command signature (ECDSA P-256, pinned at enrollment) | `domain/CommandVerifier.kt` ↔ `backend/app/security.py` |
+| 11.3 keep the last session offline; re-arm after reboot / process death | `HubCommandProcessor.reassert()`, `FocusBootReceiver`, `FocusTagApp` |
+| 11.6 WSS channel + durable HTTPS reconcile | `data/remote/CommandChannel.kt`, `data/sync/ReconcileWorker.kt` |
+| 13.4 / 13.5 command + ACK contracts | `data/model/HubModels.kt` |
+| 15.1 device token in protected storage | `data/local/SecureStore.kt` (Android Keystore AES-GCM) |
+| 7.3 package inventory for the dashboard | `data/repository/HubInventory.kt` |
+| ADR-009 capability (mode / active / issue) | `domain/Capabilities.kt` |
+
+ACK semantics: `applied_packages` are the zone-listed packages that are in the
+armed ledger. `UNAVAILABLE` while Accessibility is off (the session is still
+armed and starts blocking the moment it is switched on). `PARTIAL` when a
+listed package is not installed / not launchable, or notification access is off.
 
 ## Build
 
@@ -20,35 +73,31 @@ Requirements: Android Studio (Ladybug or newer) / JDK 17, Android SDK 35.
    never uses plain HTTP (PRD §4.4).
 3. `cd android && ./gradlew assembleDebug` (or open the folder in Android Studio).
 
-> This code has **not been compiled yet**. The environment it was written in
-> could not reach Google's Maven or SDK hosts. Expect a first-build pass to fix
-> any minor API or version mismatches.
+> **Build status.** All non-Compose Kotlin (domain, data, services, receivers,
+> activation layer) type-checks against the Android API 34 framework, and the
+> classroom app's `UninstallGuardTest` passes. The Compose UI files have not
+> been compiled (Google Maven was unreachable where this was written). Expect
+> at most small fixes on the first Android Studio build.
+
+School-owned phone (no accounts on the device):
+
+```bash
+adb shell dpm set-device-owner com.focustag.app/.data.receiver.FocusDeviceAdminReceiver
+```
 
 ## Student flow
 
-1. **Consent screen.** Explains the Accessibility permission and what the
-   institution can see (PRD §11.2, §15.3).
-2. **Pairing.** The admin creates a pairing code in the dashboard. Scanning the
-   QR (`focustag://enroll?server=…&code=…`) with the camera opens the app
-   prefilled; typing the hub address and code also works.
-3. **Setup.** Turn on *FocusTag zone app policy* in Accessibility settings. On
-   Android 13+ for sideloaded installs, first use *App info → ⋮ → Allow
-   restricted settings*. Allow background use.
-4. **Status.** Shows the current room, restricted apps, hub connection and last
-   sync. The **Apps** tab lists per-package results; **Help** shows diagnostics
-   and a support code.
-
-## How it maps to the PRD
-
-| PRD | Where |
-|---|---|
-| 7.4 apply algorithm (signature → sequence → capability → diff → apply → persist → ACK) | `enforce/EnforcementEngine.kt` |
-| Command signature (ECDSA P-256, pinned at enrollment) | `enforce/CommandVerifier.kt` ↔ `backend/app/security.py` |
-| 11.3 keep last policy offline; reconcile after reboot | `EnforcementEngine.reassert()`, `FocusTagApp`, `BootReceiver` |
-| 11.6 WSS channel + durable reconcile | `net/CommandChannel.kt`, `work/ReconcileWorker.kt` |
-| 13.4 / 13.5 command + ACK contracts | `data/Models.kt` |
-| 15.1 device token in protected storage | `data/SecureStore.kt` (Android Keystore AES-GCM) |
-| 7.3 package inventory (launchable apps only) | `enforce/Inventory.kt` |
+1. **Consent** – what Accessibility and notification access are used for, what
+   the institution sees (PRD §11.2, §15.3).
+2. **Pair** – scan the dashboard QR (`focustag://enroll?server=…&code=…`) or type
+   the hub address and code.
+3. **Gates (fail-closed, same as the classroom door screen)** – Accessibility
+   on, then notification access on. On Android 13+ sideloaded installs, first
+   use *App info → ⋮ → Allow restricted settings*.
+4. **Room** – "At the door" until a reader tap; "In <room>" with the lock
+   status, hub connection and how often the lock bounced you. **Apps** is a
+   read-only list of what is closed right now. **Help** shows diagnostics and a
+   support code. There is no on/off switch.
 
 ## Testing without a phone
 

@@ -15,16 +15,16 @@ if (!siteCa.exists()) {
 }
 
 android {
-    namespace = "com.focustag.dpc"
+    namespace = "com.focustag.app"
     compileSdk = 35
 
     defaultConfig {
         // Must match the protected-package entry on the Pi (config_service.DEFAULTS).
-        applicationId = "com.focustag.dpc"
+        applicationId = "com.focustag.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {
@@ -39,6 +39,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {

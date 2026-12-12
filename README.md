@@ -7,7 +7,7 @@ student's phone applies it. Source of truth: *FocusTag PRD v1.1*, plus
 
 ```
 backend/    FastAPI + SQLite edge hub (Pi): zone engine, policies, commands, admin API
-android/    Student app (Kotlin/Compose): Accessibility or Device Owner enforcement
+android/    Student app (Kotlin/Compose): classroom-app enforcement, activated by the Pi
 tools/      gen_site_ca.py, sim_reader.py, sim_device.py
 docs/adr/   ADR-009: Accessibility enforcement on student-owned phones (proposed)
 dashboard/  (next) React + Vite admin dashboard
@@ -54,5 +54,5 @@ python tools/sim_reader.py --server https://127.0.0.1:8443 --ca backend/data/tls
 - Phases 1–4 software side: implemented and tested against simulators.
 - Hardware gates still open: G-01 (NFC module identity), G-03/G-05 (phone
   model certification), plus the ESP32 firmware.
-- Android app: written, **not yet compiled** (see `android/README.md`).
+- Android app: non-UI code type-checks against Android API 34; Compose UI not yet compiled (see `android/README.md`).
 - Dashboard: next.

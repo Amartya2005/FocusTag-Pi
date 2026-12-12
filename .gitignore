@@ -1,6 +1,6 @@
 # secrets & runtime data — never commit (PRD 15.1)
 backend/data/
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm
