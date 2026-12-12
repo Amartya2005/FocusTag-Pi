@@ -11,6 +11,7 @@ android/    Student app (Kotlin/Compose): classroom-app enforcement, activated b
 tools/      gen_site_ca.py, sim_reader.py, sim_device.py
 docs/adr/   ADR-009: Accessibility enforcement on student-owned phones (proposed)
 dashboard/  React + Vite admin dashboard, served by the hub at /
+supabase/   schema + row level security for the optional hosted dashboard copy
 ```
 
 ## Backend quick start
@@ -18,7 +19,7 @@ dashboard/  React + Vite admin dashboard, served by the hub at /
 ```bash
 cd backend
 uv venv -p 3.11 .venv && uv pip install -p .venv -r requirements.txt
-.venv/bin/python -m pytest -q                         # 19 tests: state machine, ACKs, auth
+.venv/bin/python -m pytest -q                         # 37 tests: state machine, ACKs, auth, cloud sync
 export FOCUSTAG_DATA_DIR=$PWD/data
 .venv/bin/python ../tools/gen_site_ca.py --out data/tls --ip 127.0.0.1 --dns localhost
 .venv/bin/python -m app.cli seed-demo                 # Appendix A zones/policies + demo students
@@ -31,6 +32,41 @@ Reader secrets and demo card UIDs are written to `data/demo-secrets.json` (git-i
 
 Build the dashboard once (`cd dashboard && npm ci && npm run build`) and the hub
 serves it at `https://<pi>:8443/`. See `dashboard/README.md` for development mode.
+
+## Hosted dashboard (Supabase)
+
+Optional. `https://admin.focustriggerautomation.com` shows a copy of the hub that the hub
+pushes to Supabase; the hub is never exposed to the internet and keeps working with no
+connection at all. How it works: `dashboard/README.md` ("Hosted copy").
+
+On the Pi:
+
+1. In the Supabase project (`focustag`), open **Project Settings > API Keys** and create or
+   copy a **secret** key. It bypasses row level security, so it only goes on the Pi:
+   ```bash
+   install -m 600 /dev/null data/secrets/supabase_secret_key
+   nano data/secrets/supabase_secret_key        # paste the sb_secret_... key
+   ```
+2. Add to the hub's environment (systemd unit or shell):
+   ```bash
+   export FOCUSTAG_SUPABASE_URL=https://qsvdnljgvxfzyqsdnind.supabase.co
+   export FOCUSTAG_HUB_URL=https://<pi-address>:8443   # put in enrollment QR codes made from the cloud
+   ```
+3. Check the connection and give people sign-ins for the hosted dashboard:
+   ```bash
+   .venv/bin/python -m app.cli cloud-check
+   .venv/bin/python -m app.cli cloud-user add you@campus.edu --role SUPER_ADMIN
+   .venv/bin/python -m app.cli cloud-user list | set-role <email> --role OPERATOR | disable <email>
+   ```
+4. Restart the hub. It logs `cloud sync connected`, pushes a full copy within seconds, then
+   only what changes. Taps and the audit log are kept in the cloud for 90 days
+   (`FOCUSTAG_CLOUD_EVENT_DAYS`); the hub keeps its own full history.
+
+Writes from the hosted dashboard run on the hub as the local admin `cloud:<email>`, with
+the role from Supabase. Deactivating that user under Administration on the hub cuts the
+person off at once. Student names, presence, enforcement status and the audit log are
+stored in Supabase (region ap-south-1); card UIDs and secrets are not. Unset
+`FOCUSTAG_SUPABASE_URL` (or set `FOCUSTAG_CLOUD_SYNC=0`) to stop sending anything.
 
 ## Try the full loop without hardware
 

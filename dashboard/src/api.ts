@@ -1,5 +1,8 @@
 // Typed client for the Pi admin API (backend/app/api/admin.py + serializers.py).
 // Cookie session + CSRF header on every write (PRD 13.1, 15.1).
+// In the hosted build the same calls are answered from the Supabase copy (cloud.ts).
+
+import { CLOUD, CloudError, cloudRequest } from "./cloud";
 
 export type Role = "SUPER_ADMIN" | "OPERATOR" | "VIEWER";
 export type PresenceStatus = "NO_ZONE" | "RECENT" | "STALE" | "EXPIRED" | "MANUAL_OVERRIDE";
@@ -254,6 +257,15 @@ function csrfToken(): string {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (CLOUD) {
+    try {
+      return await cloudRequest<T>(method, path, body);
+    } catch (e) {
+      if (!(e instanceof CloudError)) throw e;
+      if (e.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("focustag:unauthorized"));
+      throw new ApiError(e.status, e.code, e.message);
+    }
+  }
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = csrfToken();

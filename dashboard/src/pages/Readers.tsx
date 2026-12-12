@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Reader } from "../api";
+import { CLOUD } from "../cloud";
 import { Badge, Can, Copy, ErrorBox, Loading, Modal, PageHead, ReasonDialog, Time, useCan } from "../ui";
 
 function SecretBanner({ reader, onDone }: { reader: Reader; onDone: () => void }) {
@@ -114,7 +115,7 @@ export function Readers() {
   return (
     <>
       <PageHead title="Readers" sub="A reader is online when it has sent a heartbeat in the last 90 seconds.">
-        <Can min="SUPER_ADMIN"><button className="primary" onClick={() => setAdding(true)}>Register reader</button></Can>
+        {!CLOUD && <Can min="SUPER_ADMIN"><button className="primary" onClick={() => setAdding(true)}>Register reader</button></Can>}
       </PageHead>
       <div className="stack">
         {secret && <SecretBanner reader={secret} onDone={() => setSecret(null)} />}
@@ -139,7 +140,7 @@ export function Readers() {
                       <td>
                         <div className="row">
                           {r.status !== "REVOKED" && <button className="small" onClick={() => setAssign(r)}>Assign</button>}
-                          <button className="small" onClick={() => setAct({ r, kind: "rotate" })}>{r.status === "REVOKED" ? "Reactivate" : "Rotate secret"}</button>
+                          {!CLOUD && <button className="small" onClick={() => setAct({ r, kind: "rotate" })}>{r.status === "REVOKED" ? "Reactivate" : "Rotate secret"}</button>}
                           {r.status !== "REVOKED" && <button className="small danger" onClick={() => setAct({ r, kind: "revoke" })}>Revoke</button>}
                         </div>
                       </td>

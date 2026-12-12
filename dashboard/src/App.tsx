@@ -3,7 +3,8 @@ import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type Role } from "./api";
 import { useLiveUpdates } from "./live";
-import { AuthContext, label, Loading } from "./ui";
+import { CLOUD, hubStatus, signOut } from "./cloud";
+import { AuthContext, label, Loading, Time, useTick } from "./ui";
 import { Login } from "./pages/Login";
 import { OverviewPage } from "./pages/Overview";
 import { LiveZones, ZoneDetail } from "./pages/LiveZones";
@@ -59,6 +60,10 @@ export function App() {
 
   const user = me.data?.user ?? null;
   const live = useLiveUpdates(qc, !!user);
+  useTick(); // re-evaluate "hub silent for 90 s" even when nothing else changes
+  const hub = useQuery({ queryKey: ["hub"], queryFn: hubStatus, enabled: CLOUD && !!user, refetchInterval: 30_000 });
+  const hubSeen = hub.data?.last_seen_at ? Date.parse(hub.data.last_seen_at) : null;
+  const hubOffline = CLOUD && !!user && hub.isFetched && (hubSeen === null || Date.now() - hubSeen > 90_000);
 
   const logout = useCallback(async () => {
     try {
@@ -70,6 +75,7 @@ export function App() {
 
   if (me.isLoading) return <Loading />;
   if (me.error) {
+    const err = me.error instanceof ApiError ? me.error : null;
     return (
       <div className="login-wrap">
         <div className="card login">
@@ -77,16 +83,29 @@ export function App() {
             FocusTag
             <small>Campus hub admin</small>
           </div>
-          <h2>No hub connected</h2>
-          <p>
-            This dashboard could not reach a FocusTag hub at <span className="mono">{location.host}</span>. The
-            hub (the campus Raspberry Pi) answers the dashboard's <span className="mono">/api</span> requests; until
-            one is connected there is nothing to sign in to.
-          </p>
-          <p className="small dim">
-            {me.error instanceof ApiError ? `${me.error.status} ${me.error.code}: ${me.error.message}` : String((me.error as Error).message)}
-          </p>
-          <button onClick={() => me.refetch()}>Retry</button>
+          {CLOUD ? (
+            <>
+              <h2>{err?.code === "NO_DASHBOARD_ROLE" ? "No dashboard access" : "Can't load the dashboard"}</h2>
+              <p>{err?.message ?? String((me.error as Error).message)}</p>
+              <div className="row">
+                <button onClick={() => me.refetch()}>Retry</button>
+                <button className="ghost" onClick={async () => { await signOut(); signOutLocally(); }}>Sign out</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2>No hub connected</h2>
+              <p>
+                This dashboard could not reach a FocusTag hub at <span className="mono">{location.host}</span>. The
+                hub (the campus Raspberry Pi) answers the dashboard's <span className="mono">/api</span> requests; until
+                one is connected there is nothing to sign in to.
+              </p>
+              <p className="small dim">
+                {err ? `${err.status} ${err.code}: ${err.message}` : String((me.error as Error).message)}
+              </p>
+              <button onClick={() => me.refetch()}>Retry</button>
+            </>
+          )}
         </div>
       </div>
     );
@@ -114,9 +133,18 @@ export function App() {
             </NavLink>
           ))}
           <div className="spacer" />
-          <div className={`live ${live ? "on" : ""}`} title={live ? "Live updates connected" : "Live feed down: refreshing every 5 s"}>
-            <i /> {live ? "Live" : "Polling"}
-          </div>
+          {CLOUD ? (
+            <div
+              className={`live ${live && !hubOffline ? "on" : ""}`}
+              title={hubOffline ? "The campus hub isn't sending updates" : live ? "Live updates from the campus hub" : "Realtime down: refreshing every 5 s"}
+            >
+              <i /> {hubOffline ? "Hub offline" : live ? "Live" : "Polling"}
+            </div>
+          ) : (
+            <div className={`live ${live ? "on" : ""}`} title={live ? "Live updates connected" : "Live feed down: refreshing every 5 s"}>
+              <i /> {live ? "Live" : "Polling"}
+            </div>
+          )}
           <div className="who">
             <div>{user.display_name || user.username}</div>
             <div className="small dim">{label(user.role)}</div>
@@ -124,6 +152,12 @@ export function App() {
           </div>
         </nav>
         <main>
+          {hubOffline && (
+            <div className="banner warn">
+              The campus hub {hubSeen ? <>was last heard from <Time at={hub.data!.last_seen_at} /></> : "hasn't connected yet"}.
+              You're seeing the last copy it sent, and changes can't be made until it's back online.
+            </div>
+          )}
           <Routes>
             <Route path="/" element={<OverviewPage />} />
             <Route path="/live" element={<LiveZones />} />

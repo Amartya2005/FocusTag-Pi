@@ -28,6 +28,31 @@ class Settings:
     session_hours: int = field(default_factory=lambda: int(os.environ.get("FOCUSTAG_SESSION_HOURS", "12")))
     run_background_jobs: bool = field(default_factory=lambda: _env_bool("FOCUSTAG_JOBS", True))
 
+    # Optional cloud copy for the hosted dashboard (Supabase). The hub stays
+    # the source of truth; it only pushes a read copy and pulls queued writes.
+    supabase_url: str = field(default_factory=lambda: os.environ.get("FOCUSTAG_SUPABASE_URL", "").rstrip("/"))
+    # Address phones use to reach this hub, put in enrollment QR codes that are
+    # requested from the hosted dashboard (local requests use the request host).
+    hub_url: str = field(default_factory=lambda: os.environ.get("FOCUSTAG_HUB_URL", "https://focustag-edge.local:8443").rstrip("/"))
+    cloud_poll_seconds: float = field(default_factory=lambda: float(os.environ.get("FOCUSTAG_CLOUD_POLL_SECONDS", "2")))
+    cloud_full_sync_seconds: int = field(default_factory=lambda: int(os.environ.get("FOCUSTAG_CLOUD_FULL_SYNC_SECONDS", "300")))
+    cloud_event_days: int = field(default_factory=lambda: int(os.environ.get("FOCUSTAG_CLOUD_EVENT_DAYS", "90")))
+
+    @property
+    def supabase_secret_key(self) -> str:
+        """Supabase secret (service role) key: env var, or data/secrets/supabase_secret_key.
+        It bypasses row level security, so it lives only on the hub."""
+        key = os.environ.get("FOCUSTAG_SUPABASE_SECRET_KEY", "").strip()
+        if not key:
+            p = self.secrets_dir / "supabase_secret_key"
+            if p.exists():
+                key = p.read_text().strip()
+        return key
+
+    @property
+    def cloud_enabled(self) -> bool:
+        return bool(self.supabase_url and self.supabase_secret_key) and _env_bool("FOCUSTAG_CLOUD_SYNC", True)
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "focustag.db"

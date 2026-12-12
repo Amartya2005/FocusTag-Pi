@@ -795,7 +795,8 @@ def patch_user(user_id: str, body: UserPatch, ctx: AdminContext = Depends(super_
         s.flush()
         if u.role != Role.SUPER_ADMIN or not u.active:
             remaining = s.scalars(select(AdminUser).where(AdminUser.role == Role.SUPER_ADMIN,
-                                                          AdminUser.active.is_(True))).first()
+                                                          AdminUser.active.is_(True),
+                                                          AdminUser.username != "cloud-sync")).first()
             if remaining is None:
                 raise DomainError("LAST_SUPER_ADMIN", "At least one active Super Admin is required")
         audit.record(s, ctx.actor, "ADMIN_USER_UPDATED", entity_type="admin_user", entity_id=u.id, before=before,

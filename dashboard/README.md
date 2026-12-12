@@ -71,23 +71,44 @@ This build was checked with headless Chromium against a seeded hub and
 - full enrollment: new student, card from a tap, QR, simulated phone pairing, verify, then a tap showing enforcement Applied;
 - sign out.
 
-## Hosted copy on Vercel
+## Hosted copy (Vercel + Supabase)
 
-A copy is deployed at `https://admin.focustriggerautomation.com`. `vercel.json` builds
-it with Vite and sends every non-`/api` path to `index.html`. With no hub behind it,
-the site shows a "No hub connected" screen.
+`https://admin.focustriggerautomation.com` runs the same app in **cloud mode**. It never
+talks to the hub directly, and the hub is never exposed to the internet:
 
-To connect a hub later, the Pi has to be reachable from the internet over HTTPS with a
-publicly trusted certificate, for example through a Cloudflare Tunnel. Vercel will not
-trust the site's private CA. Then add this rewrite **above** the SPA rule in
-`vercel.json` and redeploy:
-
-```json
-{ "source": "/api/:path*", "destination": "https://<public-hub-host>/api/:path*" }
+```
+ campus network                          internet
+ ┌──────────────┐  pushes copy  ┌──────────┐  reads (RLS)   ┌──────────────────┐
+ │ Pi hub       │ ────────────▶ │ Supabase │ ◀───────────── │ hosted dashboard │
+ │ (truth,      │ ◀──────────── │          │ ─────────────▶ │ (Vercel)         │
+ │  offline-ok) │  pulls queued │          │  queues writes │                  │
+ └──────────────┘    writes     └──────────┘                └──────────────────┘
 ```
 
-The browser keeps talking to one origin, so the session cookie and CSRF header work
-unchanged. Vercel rewrites do not carry WebSockets, so the hosted copy shows
-"Polling" and refreshes every 5 s instead of updating live. This opens the admin API
-to the internet, so use strong admin passwords. The campus-only setup in PRD §15
-remains the hub serving the dashboard itself.
+* **Reads** come from the copy the hub pushes (`backend/app/cloud/sync.py`): each admin API
+  read is stored under its path (`/overview`, `/students/<id>`, …), and taps and audit
+  entries go to their own tables for the event log. Card UIDs never leave the hub.
+* **Writes** (check-out, publish a policy, …) are inserted into `hub_requests`. The hub picks
+  them up within a couple of seconds and runs them through its own API as the admin
+  `cloud:<email>`, so validation, roles and the audit trail are the same as on campus. If
+  the hub doesn't pick a write up within 20 s, the dashboard withdraws it and says nothing
+  changed, so it can't run hours later by surprise.
+* **Live updates**: the hub bumps the `hub_status` row with the keys it changed and the
+  dashboard follows it over Supabase Realtime (5 s polling if Realtime is down). When the hub
+  has been silent for 90 s a banner says the data is the last copy it sent.
+* **Sign-in** is Supabase Auth (email + password). Access is decided by `admin_profiles`
+  and row level security (`supabase/migrations`), not by the browser.
+* **Not available in the cloud**: registering a reader or rotating its secret (the response
+  carries the secret), typing a card UID, and managing the hub's own admin accounts. Do
+  those on the hub's dashboard on campus.
+
+Cloud mode is switched on by two build-time variables, set in the Vercel project. The hub's
+own build leaves them unset and keeps talking to `/api` as before:
+
+```
+VITE_SUPABASE_URL=https://qsvdnljgvxfzyqsdnind.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…   # public by design; RLS protects the data
+```
+
+`vercel.json` builds it with Vite and sends every path to `index.html`. Hub-side setup is
+in the root README under "Hosted dashboard (Supabase)".

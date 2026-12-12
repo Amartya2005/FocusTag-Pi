@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type User } from "../api";
 import { ErrorBox } from "../ui";
+import { CLOUD } from "../cloud";
 
 export function Login({ onLogin }: { onLogin: (d: { user: User; csrf_token: string }) => void }) {
   const [username, setUsername] = useState("");
@@ -30,8 +31,15 @@ export function Login({ onLogin }: { onLogin: (d: { user: User; csrf_token: stri
           <small>Campus hub admin</small>
         </div>
         <label className="field">
-          Username
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
+          {CLOUD ? "Email" : "Username"}
+          <input
+            type={CLOUD ? "email" : "text"}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete={CLOUD ? "email" : "username"}
+            autoFocus
+            required
+          />
         </label>
         <label className="field">
           Password
@@ -41,7 +49,11 @@ export function Login({ onLogin }: { onLogin: (d: { user: User; csrf_token: stri
         <button className="primary" disabled={busy || !username || !password}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
-        <p className="small dim">This dashboard is served by the campus hub and only reachable on the campus network.</p>
+        <p className="small dim">
+          {CLOUD
+            ? "Hosted copy of the campus hub. Sign-ins are issued by a Super Admin on the hub."
+            : "This dashboard is served by the campus hub and only reachable on the campus network."}
+        </p>
       </form>
     </div>
   );

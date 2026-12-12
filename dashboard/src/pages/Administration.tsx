@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, AUDIT_EXPORT_URL, type ConfigEntry, type Role, type User } from "../api";
+import { CLOUD, downloadAuditCsv } from "../cloud";
 import { Badge, ErrorBox, label, Loading, Modal, PageHead, ReasonDialog, Time, useAuth } from "../ui";
 
 // ------------------------------------------------------------------ users
@@ -75,7 +76,18 @@ function Users() {
   if (q.isLoading) return <Loading />;
   return (
     <div className="card stack">
-      <div className="row"><h2 className="grow">Admin users</h2><button className="primary" onClick={() => setEdit("new")}>New user</button></div>
+      {CLOUD ? (
+        <>
+          <h2>Hosted dashboard sign-ins</h2>
+          <p className="small dim">
+            People who can sign in here. They're managed on the hub (the campus Pi), which also lets a local Super
+            Admin cut anyone off: <span className="mono">python -m app.cli cloud-user add someone@campus.edu --role OPERATOR</span>.
+            Accounts for the hub's own dashboard are separate and are managed there.
+          </p>
+        </>
+      ) : (
+        <div className="row"><h2 className="grow">Admin users</h2><button className="primary" onClick={() => setEdit("new")}>New user</button></div>
+      )}
       <ErrorBox error={q.error ?? err} />
       <table>
         <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last login</th><th /></tr></thead>
@@ -87,7 +99,7 @@ function Users() {
               <td><Badge value={u.active ? "ACTIVE" : "INACTIVE"} /></td>
               <td><Time at={u.last_login_at} /></td>
               <td>
-                <div className="row">
+                {!CLOUD && <div className="row">
                   <button className="small" onClick={() => setEdit(u)}>Edit</button>
                   {u.id !== me.id && (
                     <button
@@ -105,7 +117,7 @@ function Users() {
                       {u.active ? "Deactivate" : "Activate"}
                     </button>
                   )}
-                </div>
+                </div>}
               </td>
             </tr>
           ))}
@@ -260,6 +272,36 @@ function Backups() {
 }
 
 function AuditExport() {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  if (CLOUD) {
+    return (
+      <div className="card stack">
+        <h2>Audit export</h2>
+        <p>Downloads the cloud copy of the audit log (manual corrections, policy changes, enrollment, admin changes) as CSV. The full log, including anything older than the cloud keeps, is on the hub.</p>
+        <ErrorBox error={err} />
+        <div>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setErr(null);
+              try {
+                await downloadAuditCsv();
+              } catch (x) {
+                setErr(x);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? "Preparing…" : "Download audit CSV"}
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="card stack">
       <h2>Audit export</h2>

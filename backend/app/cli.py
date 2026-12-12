@@ -95,6 +95,80 @@ def restore(args: argparse.Namespace) -> None:
     print("Restore complete. Start the service; connected phones will reconcile to the latest desired state.")
 
 
+def _cloud():  # noqa: ANN202
+    from .cloud.supabase import Supabase
+    from .config import settings
+    if not (settings.supabase_url and settings.supabase_secret_key):
+        sys.exit("Set FOCUSTAG_SUPABASE_URL and FOCUSTAG_SUPABASE_SECRET_KEY "
+                 "(or put the key in data/secrets/supabase_secret_key) first.")
+    return Supabase(settings.supabase_url, settings.supabase_secret_key)
+
+
+def cloud_user(args: argparse.Namespace) -> None:
+    """Manage who may sign in to the hosted dashboard (Supabase Auth + admin_profiles)."""
+    import asyncio
+
+    async def go() -> None:
+        sb = _cloud()
+        try:
+            if args.action == "list":
+                for p in await sb.list_profiles():
+                    state = "" if p.get("active", True) else "  (disabled)"
+                    print(f"{p['email']:<40} {p['role']:<12}{state}")
+                return
+            if not args.email:
+                sys.exit("email is required")
+            user = await sb.find_auth_user(args.email)
+            if args.action == "add":
+                pw = args.password or getpass.getpass("Password for the hosted dashboard (min 10 chars): ")
+                if len(pw) < 10:
+                    sys.exit("Password must be at least 10 characters")
+                if user is None:
+                    user = await sb.create_auth_user(args.email, pw)
+                else:
+                    await sb.set_auth_password(user["id"], pw)
+                await sb.upsert_profile({"user_id": user["id"], "email": args.email, "role": args.role,
+                                         "display_name": args.name, "active": True})
+                print(f"{args.email} can sign in to the hosted dashboard as {args.role}")
+                return
+            if user is None:
+                sys.exit(f"No Supabase Auth user {args.email}")
+            prof = await sb.profile(user["id"]) or {"user_id": user["id"], "email": args.email, "role": "VIEWER"}
+            if args.action == "set-role":
+                prof |= {"role": args.role, "active": True}
+            elif args.action == "disable":
+                prof |= {"active": False}
+            elif args.action == "password":
+                pw = args.password or getpass.getpass("New password (min 10 chars): ")
+                if len(pw) < 10:
+                    sys.exit("Password must be at least 10 characters")
+                await sb.set_auth_password(user["id"], pw)
+                print("Password changed")
+                return
+            await sb.upsert_profile(prof)
+            print(f"{args.email}: {prof['role']}{'' if prof.get('active', True) else ' (disabled)'}")
+        finally:
+            await sb.aclose()
+
+    asyncio.run(go())
+
+
+def cloud_check(args: argparse.Namespace) -> None:
+    import asyncio
+
+    async def go() -> None:
+        sb = _cloud()
+        try:
+            snaps = await sb.snapshot_hashes()
+            seq = await sb.status_seq()
+            print(f"Supabase reachable: {len(snaps)} snapshots, status seq {seq}, "
+                  f"{len(await sb.list_profiles())} dashboard admins")
+        finally:
+            await sb.aclose()
+
+    asyncio.run(go())
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="focustag")
     sub = p.add_subparsers(required=True)
@@ -111,6 +185,15 @@ def main() -> None:
     r = sub.add_parser("restore")
     r.add_argument("file")
     r.set_defaults(fn=restore)
+    c = sub.add_parser("cloud-user", help="hosted dashboard sign-ins (Supabase)")
+    c.add_argument("action", choices=["add", "list", "set-role", "disable", "password"])
+    c.add_argument("email", nargs="?")
+    c.add_argument("--role", default="VIEWER", choices=["SUPER_ADMIN", "OPERATOR", "VIEWER"])
+    c.add_argument("--name", help="display name")
+    c.add_argument("--password")
+    c.set_defaults(fn=cloud_user)
+    k = sub.add_parser("cloud-check", help="test the Supabase connection")
+    k.set_defaults(fn=cloud_check)
     args = p.parse_args()
     args.fn(args)
 

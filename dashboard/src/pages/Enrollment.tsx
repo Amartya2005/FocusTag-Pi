@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { api, type PairingToken, type StudentRow } from "../api";
+import { CLOUD } from "../cloud";
 import { Badge, Copy, ErrorBox, issueText, PageHead, Time, useTick } from "../ui";
 
 // PRD 9: create student -> register card -> pair phone -> verify.
@@ -125,6 +126,9 @@ function StepCard({ student, onDone }: { student: StudentRow; onDone: () => void
           ))}
         </tbody>
       </table>
+      {CLOUD ? (
+        <p className="small dim">Typing a card UID is only possible on the hub's own dashboard: UIDs never pass through the cloud.</p>
+      ) : (
       <details>
         <summary className="small">Enter the card UID manually</summary>
         <div className="row" style={{ marginTop: 8 }}>
@@ -132,6 +136,7 @@ function StepCard({ student, onDone }: { student: StudentRow; onDone: () => void
           <button disabled={busy || uid.trim().length < 4} onClick={() => register({ raw_credential: uid.trim() })}>Register</button>
         </div>
       </details>
+      )}
       <ErrorBox error={err} />
     </div>
   );

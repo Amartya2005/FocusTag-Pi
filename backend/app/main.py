@@ -22,6 +22,27 @@ VERSION = "0.1.0"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 
+def _start_cloud_sync(app: FastAPI, stop: asyncio.Event):  # noqa: ANN202
+    """Optional Supabase cloud copy for the hosted dashboard (app/cloud/sync.py)."""
+    from .cloud.supabase import Supabase
+    from .cloud.sync import CloudSync
+    from .services.notify import bus
+
+    sync = CloudSync(app, Supabase(settings.supabase_url, settings.supabase_secret_key),
+                     hub_url=settings.hub_url, version=VERSION, poll_seconds=settings.cloud_poll_seconds,
+                     full_seconds=settings.cloud_full_sync_seconds, event_days=settings.cloud_event_days)
+    local = bus.on_dashboard
+
+    async def fan_out(topics: set[str]) -> None:
+        sync.notify(topics)
+        if local:
+            await local(topics)
+
+    bus.on_dashboard = fan_out
+    logging.getLogger("focustag.cloud").info("cloud copy enabled: %s", settings.supabase_url)
+    return sync, asyncio.create_task(sync.run(stop))
+
+
 def create_app(db_url: str | None = None, run_jobs: bool | None = None) -> FastAPI:
     if db.engine is None or db_url is not None:
         db.init(db_url)
@@ -34,10 +55,14 @@ def create_app(db_url: str | None = None, run_jobs: bool | None = None) -> FastA
         wire_bus(asyncio.get_running_loop())
         stop = asyncio.Event()
         task = asyncio.create_task(jobs.scheduler(stop)) if run_jobs else None
+        cloud = _start_cloud_sync(app, stop) if run_jobs and settings.cloud_enabled else None
         yield
         stop.set()
         if task:
             await task
+        if cloud:
+            await cloud[1]
+            await cloud[0].aclose()
 
     app = FastAPI(title="FocusTag Edge API", version=VERSION, lifespan=lifespan)
 
