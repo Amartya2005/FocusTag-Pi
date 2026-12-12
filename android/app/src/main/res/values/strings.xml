@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FocusTag</string>
+    <string name="a11y_label">FocusTag zone app policy</string>
+    <string name="a11y_description">FocusTag uses this permission only to see which app is currently open, so it can pause apps your institution has restricted in the room you tapped into (for example a classroom). It does not read your screen, messages, or anything you type, and it does not track your location.</string>
+    <string name="channel_name">FocusTag connection</string>
+    <string name="channel_desc">Keeps FocusTag connected to your campus hub so room policies update quickly.</string>
+</resources>

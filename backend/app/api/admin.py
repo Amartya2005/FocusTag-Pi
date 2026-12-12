@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from urllib.parse import quote
 from datetime import timedelta
 from typing import Any, Optional
 
@@ -618,6 +619,8 @@ def pairing_token(student_id: str, request: Request, ctx: AdminContext = Depends
             "expires_at": iso(tok.expires_at),
             # Payload for the enrollment QR scanned by the FocusTag app.
             "qr_payload": {"v": 1, "server": base, "code": code},
+            # Encode this URI in the QR: the stock camera opens the FocusTag app with it.
+            "enroll_uri": f"focustag://enroll?server={quote(base, safe='')}&code={code}",
         }
 
 
