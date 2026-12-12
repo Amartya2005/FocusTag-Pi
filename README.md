@@ -10,7 +10,7 @@ backend/    FastAPI + SQLite edge hub (Pi): zone engine, policies, commands, adm
 android/    Student app (Kotlin/Compose): classroom-app enforcement, activated by the Pi
 tools/      gen_site_ca.py, sim_reader.py, sim_device.py
 docs/adr/   ADR-009: Accessibility enforcement on student-owned phones (proposed)
-dashboard/  (next) React + Vite admin dashboard
+dashboard/  React + Vite admin dashboard, served by the hub at /
 ```
 
 ## Backend quick start
@@ -29,10 +29,13 @@ export FOCUSTAG_DATA_DIR=$PWD/data
 
 Reader secrets and demo card UIDs are written to `data/demo-secrets.json` (git-ignored).
 
+Build the dashboard once (`cd dashboard && npm ci && npm run build`) and the hub
+serves it at `https://<pi>:8443/`. See `dashboard/README.md` for development mode.
+
 ## Try the full loop without hardware
 
 ```bash
-# 1. pairing code for a student (admin API or, later, the dashboard)
+# 1. dashboard > Enrollment: create a student, register a card, get a pairing code
 # 2. simulated phone
 python tools/sim_device.py --server https://127.0.0.1:8443 --ca backend/data/tls/ca.pem enroll <CODE>
 python tools/sim_device.py --server https://127.0.0.1:8443 --ca backend/data/tls/ca.pem run
@@ -55,4 +58,4 @@ python tools/sim_reader.py --server https://127.0.0.1:8443 --ca backend/data/tls
 - Hardware gates still open: G-01 (NFC module identity), G-03/G-05 (phone
   model certification), plus the ESP32 firmware.
 - Android app: non-UI code type-checks against Android API 34; Compose UI not yet compiled (see `android/README.md`).
-- Dashboard: next.
+- Dashboard: all PRD §12 pages; smoke-tested end to end against the hub with the simulators (see `dashboard/README.md`).
