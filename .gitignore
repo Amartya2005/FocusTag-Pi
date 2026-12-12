@@ -1,0 +1,23 @@
+# secrets & runtime data — never commit (PRD 15.1)
+backend/data/
+data/
+*.db
+*.db-wal
+*.db-shm
+demo-secrets.json
+*.pem
+!android/app/src/main/res/raw/*.pem.example
+# python
+.venv/
+__pycache__/
+.pytest_cache/
+# node
+node_modules/
+dashboard/dist/
+# android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
