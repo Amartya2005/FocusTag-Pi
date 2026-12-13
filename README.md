@@ -21,9 +21,9 @@ supabase/   schema + row level security for the optional hosted dashboard copy
 ```bash
 cd backend
 uv venv -p 3.11 .venv && uv pip install -p .venv -r requirements.txt
-.venv/bin/python -m pytest -q                         # 37 tests: state machine, ACKs, auth, cloud sync
+.venv/bin/python -m pytest -q                         # state machine, ACKs, auth, cloud sync, pairing checks
 export FOCUSTAG_DATA_DIR=$PWD/data
-.venv/bin/python ../tools/gen_site_ca.py --out data/tls --ip 127.0.0.1 --dns localhost
+.venv/bin/python ../tools/gen_site_ca.py --out data/tls --ip 127.0.0.1 --dns localhost   # laptop only; on a Pi see below
 .venv/bin/python -m app.cli seed-demo                 # Appendix A zones/policies + demo students
 .venv/bin/python -m app.cli create-admin admin
 .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8443 \
@@ -34,6 +34,42 @@ Reader secrets and demo card UIDs are written to `data/demo-secrets.json` (git-i
 
 Build the dashboard once (`cd dashboard && npm ci && npm run build`) and the hub
 serves it at `https://<pi>:8443/`. See `dashboard/README.md` for development mode.
+
+## Pairing phones with the Pi
+
+The app connects only over HTTPS, trusts only the site CA it was built with
+(`android/app/src/main/res/raw/focustag_ca.pem`), and checks that the hub's certificate
+names the address in the pairing code. So on the Pi:
+
+1. Use the **same CA the app was built with**. Copy its `ca.pem` and `ca.key` into
+   `backend/data/tls/` before issuing the certificate (a new CA means rebuilding the app).
+2. Issue the certificate for the Pi's LAN IP (give it a fixed IP / DHCP reservation):
+   ```bash
+   .venv/bin/python ../tools/gen_site_ca.py --out data/tls --ip <pi-lan-ip> --dns focustag-edge.local
+   ```
+   It prints "Reusing existing CA" when step 1 is right.
+3. Run the hub on all interfaces with TLS, and put that address in pairing codes:
+   ```bash
+   export FOCUSTAG_HUB_URL=https://<pi-lan-ip>:8443
+   .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8443 \
+       --ssl-keyfile data/tls/server.key --ssl-certfile data/tls/server.pem
+   ```
+4. Check it from the Pi: `.venv/bin/python -m app.cli pairing-check`. It prints the CA
+   fingerprint (the app shows the first six bytes on its pairing screen; they must match),
+   the names in the certificate, and whether the hub answers over HTTPS at that address.
+
+If a phone still says it cannot connect, the app now says why:
+
+| App says | Fix |
+| --- | --- |
+| certificate is not valid for "&lt;address&gt;" | step 2 with that IP, restart the hub |
+| not issued by the CA built into this app | step 1, or rebuild the app with the Pi's `ca.pem` |
+| cannot look up "….local" | use the IP address (step 3) |
+| nothing is accepting connections | hub not running, bound to 127.0.0.1, or wrong port |
+| no answer from … | phone on mobile data / another Wi-Fi / a guest network, or the Pi's firewall blocks 8443 |
+
+The dashboard also warns next to a new pairing code when its address cannot work
+(plain HTTP, `localhost`, `.local`, or not in the certificate).
 
 ## Hosted dashboard (Supabase)
 
